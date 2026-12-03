@@ -1,0 +1,224 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LP = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local S = {
+    ESP = false,
+    Aim = false,
+    NoClip = false,
+    Speed = 16,
+    FOV = 120
+}
+
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "ABYSS_X_HUB"
+GUI.ResetOnSpawn = false
+GUI.Parent = LP:WaitForChild("PlayerGui")
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.fromOffset(260,430)
+Frame.Position = UDim2.new(.5,-130,.5,-215)
+Frame.BackgroundColor3 = Color3.fromRGB(10,14,25)
+Frame.Parent = GUI
+Instance.new("UICorner",Frame)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1,0,0,40)
+Title.BackgroundColor3 = Color3.fromRGB(0,80,220)
+Title.Text = "ABYSS X HUB"
+Title.TextColor3 = Color3.new(1,1,1)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 20
+Title.Parent = Frame
+
+local function Toggle(name,y,key)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(.9,0,0,35)
+    b.Position = UDim2.new(.05,0,0,y)
+    b.BackgroundColor3 = Color3.fromRGB(25,35,55)
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Text = name.." : OFF"
+    b.Parent = Frame
+
+    b.MouseButton1Click:Connect(function()
+        S[key] = not S[key]
+        b.Text = name..(S[key] and " : ON" or " : OFF")
+        b.BackgroundColor3 = S[key]
+            and Color3.fromRGB(0,100,220)
+            or Color3.fromRGB(25,35,55)
+    end)
+end
+
+Toggle("BLUE ESP",50,"ESP")
+Toggle("NPC AIM",95,"Aim")
+Toggle("NO CLIP",140,"NoClip")
+
+-- SPEED INPUT
+local SpeedLabel = Instance.new("TextLabel")
+SpeedLabel.Size = UDim2.new(.9,0,0,25)
+SpeedLabel.Position = UDim2.new(.05,0,0,185)
+SpeedLabel.BackgroundTransparency = 1
+SpeedLabel.TextColor3 = Color3.new(1,1,1)
+SpeedLabel.Text = "SPEED"
+SpeedLabel.Parent = Frame
+
+local SpeedInput = Instance.new("TextBox")
+SpeedInput.Size = UDim2.new(.9,0,0,35)
+SpeedInput.Position = UDim2.new(.05,0,0,210)
+SpeedInput.BackgroundColor3 = Color3.fromRGB(25,40,65)
+SpeedInput.TextColor3 = Color3.new(1,1,1)
+SpeedInput.Text = "16"
+SpeedInput.Parent = Frame
+
+SpeedInput.FocusLost:Connect(function()
+    local n = tonumber(SpeedInput.Text)
+    if n then
+        S.Speed = math.clamp(n,16,100)
+        SpeedInput.Text = tostring(S.Speed)
+    else
+        SpeedInput.Text = tostring(S.Speed)
+    end
+end)
+
+-- FOV INPUT
+local FOVLabel = Instance.new("TextLabel")
+FOVLabel.Size = UDim2.new(.9,0,0,25)
+FOVLabel.Position = UDim2.new(.05,0,0,255)
+FOVLabel.BackgroundTransparency = 1
+FOVLabel.TextColor3 = Color3.new(1,1,1)
+FOVLabel.Text = "FOV"
+FOVLabel.Parent = Frame
+
+local FOVInput = Instance.new("TextBox")
+FOVInput.Size = UDim2.new(.9,0,0,35)
+FOVInput.Position = UDim2.new(.05,0,0,280)
+FOVInput.BackgroundColor3 = Color3.fromRGB(25,40,65)
+FOVInput.TextColor3 = Color3.new(1,1,1)
+FOVInput.Text = "120"
+FOVInput.Parent = Frame
+
+FOVInput.FocusLost:Connect(function()
+    local n = tonumber(FOVInput.Text)
+    if n then
+        S.FOV = math.clamp(n,30,300)
+        FOVInput.Text = tostring(S.FOV)
+    else
+        FOVInput.Text = tostring(S.FOV)
+    end
+end)
+
+-- BLUE ESP
+local Highlights = {}
+
+local function UpdateESP()
+    for _,p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then
+            if S.ESP and p.Character then
+                if not Highlights[p] or Highlights[p].Parent == nil then
+                    local h = Instance.new("Highlight")
+                    h.Adornee = p.Character
+                    h.FillColor = Color3.fromRGB(0,100,255)
+                    h.OutlineColor = Color3.fromRGB(0,200,255)
+                    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    h.Parent = p.Character
+                    Highlights[p] = h
+                end
+            elseif Highlights[p] then
+                Highlights[p]:Destroy()
+                Highlights[p] = nil
+            end
+        end
+    end
+end
+
+-- CHARACTER
+local function Setup(char)
+    local hum = char:WaitForChild("Humanoid")
+    hum.UseJumpPower = true
+    hum.JumpPower = 50
+    hum.WalkSpeed = S.Speed
+end
+
+if LP.Character then Setup(LP.Character) end
+LP.CharacterAdded:Connect(Setup)
+
+-- NPC AIM ASSIST
+local function GetNPC()
+    local nearest,distance = nil,S.FOV
+
+    for _,npc in ipairs(workspace:GetChildren()) do
+        local hum = npc:FindFirstChildOfClass("Humanoid")
+        local head = npc:FindFirstChild("Head")
+
+        if hum and head and hum.Health > 0
+        and not Players:GetPlayerFromCharacter(npc) then
+            local pos,visible = Camera:WorldToViewportPoint(head.Position)
+
+            if visible then
+                local center = Camera.ViewportSize/2
+                local d = (Vector2.new(pos.X,pos.Y)-center).Magnitude
+
+                if d < distance then
+                    nearest = head
+                    distance = d
+                end
+            end
+        end
+    end
+
+    return nearest
+end
+
+-- MAIN LOOP
+RunService.Stepped:Connect(function()
+    local char = LP.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+    if hum then hum.WalkSpeed = S.Speed end
+
+    if char and S.NoClip then
+        for _,part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    Camera.FieldOfView = S.FOV
+    UpdateESP()
+
+    if S.Aim then
+        local target = GetNPC()
+        if target then
+            Camera.CFrame = CFrame.lookAt(
+                Camera.CFrame.Position,target.Position
+            )
+        end
+    end
+end)
+
+-- OPEN / CLOSE
+local Open = Instance.new("TextButton")
+Open.Size = UDim2.fromOffset(100,40)
+Open.Position = UDim2.new(0,10,.5,0)
+Open.Text = "OPEN HUB"
+Open.BackgroundColor3 = Color3.fromRGB(0,90,220)
+Open.TextColor3 = Color3.new(1,1,1)
+Open.Parent = GUI
+
+local Close = Instance.new("TextButton")
+Close.Size = UDim2.fromOffset(35,35)
+Close.Position = UDim2.new(1,-35,0,0)
+Close.Text = "X"
+Close.Parent = Frame
+
+Close.MouseButton1Click:Connect(function()
+    Frame.Visible = false
+end)
+
+Open.MouseButton1Click:Connect(function()
+    Frame.Visible = not Frame.Visible
+end)
