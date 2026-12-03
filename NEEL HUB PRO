@@ -1,0 +1,339 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LP = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local S = {
+    ESP = false,
+    Aim = false,
+    NoClip = false,
+    Speed = 16,
+    FOV = 70
+}
+
+local GREY = Color3.fromRGB(35,38,40)
+local DARK = Color3.fromRGB(23,26,27)
+local GREEN = Color3.fromRGB(150,220,165)
+local OFF = Color3.fromRGB(48,52,53)
+
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "NEEL_HUBX"
+GUI.ResetOnSpawn = false
+GUI.Parent = LP:WaitForChild("PlayerGui")
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.fromOffset(260,430)
+Frame.Position = UDim2.new(.5,-130,.5,-215)
+Frame.BackgroundColor3 = DARK
+Frame.BorderSizePixel = 0
+Frame.Parent = GUI
+Instance.new("UICorner",Frame).CornerRadius = UDim.new(0,10)
+
+local Border = Instance.new("UIStroke")
+Border.Color = GREEN
+Border.Thickness = 1.2
+Border.Parent = Frame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1,0,0,45)
+Title.BackgroundColor3 = GREY
+Title.Text = "NEEL HUBX"
+Title.TextColor3 = GREEN
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 21
+Title.Parent = Frame
+Instance.new("UICorner",Title)
+
+-- DRAG
+local dragging = false
+local dragStart, startPos
+
+Title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = Frame.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+        local delta = input.Position-dragStart
+        Frame.Position = UDim2.new(
+            startPos.X.Scale,startPos.X.Offset+delta.X,
+            startPos.Y.Scale,startPos.Y.Offset+delta.Y
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+local function Toggle(name,y,key)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(.9,0,0,35)
+    b.Position = UDim2.new(.05,0,0,y)
+    b.BackgroundColor3 = OFF
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 14
+    b.Text = name.." : OFF"
+    b.Parent = Frame
+    Instance.new("UICorner",b)
+
+    b.MouseButton1Click:Connect(function()
+        S[key] = not S[key]
+        b.Text = name..(S[key] and " : ON" or " : OFF")
+        b.BackgroundColor3 = S[key] and GREEN or OFF
+        b.TextColor3 = S[key] and DARK or Color3.new(1,1,1)
+    end)
+end
+
+Toggle("BLUE ESP",55,"ESP")
+Toggle("NPC AIM",98,"Aim")
+Toggle("NO CLIP",141,"NoClip")
+
+local function MakeInput(label,y,getValue,setValue)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(.9,0,0,22)
+    l.Position = UDim2.new(.05,0,0,y)
+    l.BackgroundTransparency = 1
+    l.Text = label
+    l.TextColor3 = GREEN
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 13
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Parent = Frame
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(.9,0,0,35)
+    box.Position = UDim2.new(.05,0,0,y+23)
+    box.BackgroundColor3 = GREY
+    box.TextColor3 = Color3.new(1,1,1)
+    box.Font = Enum.Font.Gotham
+    box.TextSize = 15
+    box.Text = tostring(getValue())
+    box.ClearTextOnFocus = false
+    box.Parent = Frame
+    Instance.new("UICorner",box)
+
+    box.FocusLost:Connect(function()
+        local n = tonumber(box.Text)
+        if n then setValue(n) end
+        box.Text = tostring(getValue())
+    end)
+end
+
+MakeInput("SPEED",190,function()
+    return S.Speed
+end,function(n)
+    S.Speed = math.clamp(math.floor(n),16,100)
+end)
+
+MakeInput("CAMERA FOV",270,function()
+    return S.FOV
+end,function(n)
+    S.FOV = math.clamp(math.floor(n),30,120)
+end)
+
+-- ALL PLAYER ESP
+local Highlights = {}
+
+local function RemoveESP(player)
+    if Highlights[player] then
+        Highlights[player]:Destroy()
+        Highlights[player] = nil
+    end
+end
+
+local function ApplyESP(player)
+    if player == LP or not S.ESP then return end
+    RemoveESP(player)
+
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not char or not hum or hum.Health <= 0 then return end
+
+    local h = Instance.new("Highlight")
+    h.Name = "NEEL_PLAYER_ESP"
+    h.Adornee = char
+    h.FillColor = Color3.fromRGB(0,120,255)
+    h.OutlineColor = Color3.fromRGB(0,220,255)
+    h.FillTransparency = .45
+    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.Parent = GUI
+    Highlights[player] = h
+end
+
+local function TrackPlayer(player)
+    if player == LP then return end
+
+    player.CharacterAdded:Connect(function()
+        task.wait(.3)
+        if S.ESP then ApplyESP(player) end
+    end)
+
+    player.CharacterRemoving:Connect(function()
+        RemoveESP(player)
+    end)
+end
+
+for _,p in ipairs(Players:GetPlayers()) do
+    TrackPlayer(p)
+end
+
+Players.PlayerAdded:Connect(TrackPlayer)
+Players.PlayerRemoving:Connect(RemoveESP)
+
+local function RefreshESP()
+    for _,p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then
+            if S.ESP then
+                local h = Highlights[p]
+                if not h or not p.Character or h.Adornee ~= p.Character then
+                    ApplyESP(p)
+                end
+            else
+                RemoveESP(p)
+            end
+        end
+    end
+end
+
+-- CHARACTER
+local OriginalCollision = {}
+
+local function Setup(char)
+    local hum = char:WaitForChild("Humanoid")
+    hum.UseJumpPower = true
+    hum.JumpPower = 50
+    hum.WalkSpeed = S.Speed
+    OriginalCollision = {}
+end
+
+if LP.Character then task.spawn(Setup,LP.Character) end
+LP.CharacterAdded:Connect(Setup)
+
+local function SetNoClip(char,enabled)
+    if not char then return end
+
+    if enabled then
+        for _,part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                if OriginalCollision[part] == nil then
+                    OriginalCollision[part] = part.CanCollide
+                end
+                part.CanCollide = false
+            end
+        end
+    else
+        for part,value in pairs(OriginalCollision) do
+            if part and part.Parent then
+                part.CanCollide = value
+            end
+            OriginalCollision[part] = nil
+        end
+    end
+end
+
+-- NPC AIM: OWN STUDIO GAME
+local function GetNPC()
+    local camera = workspace.CurrentCamera
+    if not camera then return nil end
+
+    local nearest
+    local distance = 120
+    local center = camera.ViewportSize/2
+
+    for _,model in ipairs(workspace:GetDescendants()) do
+        if model:IsA("Model") then
+            local hum = model:FindFirstChildOfClass("Humanoid")
+            local head = model:FindFirstChild("Head")
+
+            if hum and head and hum.Health > 0
+            and not Players:GetPlayerFromCharacter(model) then
+                local pos,visible = camera:WorldToViewportPoint(head.Position)
+                if visible then
+                    local d = (Vector2.new(pos.X,pos.Y)-center).Magnitude
+                    if d < distance then
+                        nearest = head
+                        distance = d
+                    end
+                end
+            end
+        end
+    end
+
+    return nearest
+end
+
+-- MAIN
+RunService.Stepped:Connect(function()
+    local char = LP.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+    if hum then hum.WalkSpeed = S.Speed end
+    if char then SetNoClip(char,S.NoClip) end
+end)
+
+local aimTimer = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    Camera = workspace.CurrentCamera
+    if Camera then Camera.FieldOfView = S.FOV end
+
+    RefreshESP()
+
+    aimTimer += dt
+    if S.Aim and aimTimer >= .1 then
+        aimTimer = 0
+        local target = GetNPC()
+        if target and Camera then
+            local goal = CFrame.lookAt(Camera.CFrame.Position,target.Position)
+            Camera.CFrame = Camera.CFrame:Lerp(goal,.25)
+        end
+    end
+end)
+
+-- OPEN / CLOSE
+local Open = Instance.new("TextButton")
+Open.Size = UDim2.fromOffset(105,40)
+Open.Position = UDim2.new(0,10,.5,0)
+Open.Text = "OPEN HUB"
+Open.BackgroundColor3 = GREY
+Open.TextColor3 = GREEN
+Open.Font = Enum.Font.GothamBold
+Open.Parent = GUI
+Instance.new("UICorner",Open)
+
+local OpenBorder = Instance.new("UIStroke")
+OpenBorder.Color = GREEN
+OpenBorder.Parent = Open
+
+local Close = Instance.new("TextButton")
+Close.Size = UDim2.fromOffset(35,35)
+Close.Position = UDim2.new(1,-38,0,5)
+Close.Text = "X"
+Close.BackgroundColor3 = GREY
+Close.TextColor3 = GREEN
+Close.Font = Enum.Font.GothamBold
+Close.Parent = Frame
+Instance.new("UICorner",Close)
+
+Close.MouseButton1Click:Connect(function()
+    Frame.Visible = false
+end)
+
+Open.MouseButton1Click:Connect(function()
+    Frame.Visible = not Frame.Visible
+end)
